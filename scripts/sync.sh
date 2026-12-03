@@ -5,6 +5,7 @@ set -euo pipefail
 INDEXES="${INDEXES:-vulncheck-kev,nist-nvd2,mitre-cvelist-v5,initial-access-community}"
 
 mkdir -p dist
+rm -f dist/*.tmp dist/.*.tmp
 echo "[]" > dist/manifest.json
 
 for index in ${INDEXES//,/ }; do
@@ -16,27 +17,29 @@ for index in ${INDEXES//,/ }; do
   url=$(jq -r '.data[0].url' <<<"$meta")
   sha=$(jq -r '.data[0].sha256' <<<"$meta")
   date_added=$(jq -r '.data[0].date_added' <<<"$meta")
-  filename=$(jq -r '.data[0].filename' <<<"$meta")
 
   if [ -z "$url" ] || [ "$url" = "null" ]; then
     echo "!! $index: 无可用 backup，跳过" >&2
     continue
   fi
 
-  # 签名 URL 有效期短，立即下载
+  # 签名 URL 有效期短，立即下载；统一命名保证固定下载地址
   curl -fL --retry 5 --retry-delay 3 --connect-timeout 20 \
-    -o "dist/${filename}" "$url"
+    -o "dist/${index}.zip" "$url"
 
   # sha256 校验（CI 环境没有 CPU 限制）
-  echo "${sha}  dist/${filename}" | sha256sum -c -
+  echo "${sha}  dist/${index}.zip" | sha256sum -c -
 
-  size=$(stat -c%s "dist/${filename}")
-  jq --arg i "$index" --arg s "$sha" --arg d "$date_added" --arg f "$filename" \
-    --argjson sz "$size" --argjson ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    '. += [{"index":$i,"sha256":$s,"date_added":$d,"filename":$f,"size":$sz,"synced_at":$ts}]' \
-    dist/manifest.json > dist/manifest.tmp && mv dist/manifest.tmp dist/manifest.json
+  size=$(stat -c%s "dist/${index}.zip")
 
-  echo "OK: ${filename} (${size} bytes)"
+  # 注意：ts 是字符串，必须用 --arg 而不是 --argjson
+  jq --arg i "$index" --arg s "$sha" --arg d "$date_added" \
+    --argjson sz "$size" --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '. += [{"index":$i,"sha256":$s,"date_added":$d,"filename":("\($i).zip"),"size":$sz,"synced_at":$ts}]' \
+    dist/manifest.json > dist/.manifest.tmp
+  mv dist/.manifest.tmp dist/manifest.json
+
+  echo "OK: ${index}.zip (${size} bytes)"
 done
 
 echo "--- dist 内容 ---"

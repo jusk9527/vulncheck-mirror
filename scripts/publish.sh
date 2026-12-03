@@ -20,6 +20,9 @@ gh release view "$TAG" >/dev/null 2>&1 && {
   gh release delete "$TAG" --yes --cleanup-tag || gh release delete "$TAG" --yes || true
 }
 
+# 清理可能的临时文件，避免误上传
+rm -f dist/*.tmp dist/.*.tmp
+
 gh release create "$TAG" dist/* --title "$TITLE" --notes "$NOTES"
 echo "--- 发布完成 ---"
 gh release view "$TAG" --json assets --jq '.assets[] | "\(.name)  \(.size) bytes"'

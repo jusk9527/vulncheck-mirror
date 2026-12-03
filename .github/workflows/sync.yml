@@ -1,0 +1,36 @@
+name: sync
+
+on:
+  schedule:
+    # 每日 04:00 UTC（北京时间 12:00）
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      indexes:
+        description: "要同步的索引（逗号分隔，留空=全部）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download backups
+        env:
+          VULNCHECK_TOKEN: ${{ secrets.VULNCHECK_TOKEN }}
+          INDEXES: ${{ github.event.inputs.indexes }}
+        run: bash scripts/sync.sh
+
+      - name: Publish latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/publish.sh

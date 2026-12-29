@@ -2,7 +2,7 @@
 # 下载 VulnCheck backup zip + sha256 校验，输出到 dist/
 set -euo pipefail
 
-INDEXES="${INDEXES:-vulncheck-kev,nist-nvd2,mitre-cvelist-v5,initial-access-community}"
+INDEXES="${INDEXES:-vulncheck-kev,nist-nvd2,mitre-cvelist-v5,initial-access-community,cnnvd}"
 
 mkdir -p dist
 rm -f dist/*.tmp dist/.*.tmp
@@ -10,9 +10,19 @@ echo "[]" > dist/manifest.json
 
 for index in ${INDEXES//,/ }; do
   echo "=== $index ==="
-  meta=$(curl -sf --max-time 30 \
+  response=$(curl -sS -w '\n%{http_code}' --max-time 30 \
     -H "Authorization: Bearer ${VULNCHECK_TOKEN}" \
     "https://api.vulncheck.com/v3/backup/${index}")
+
+  status=${response##*$'\n'}
+  meta=${response%$'\n'*}
+  case "$index:$status" in
+    cnnvd:403|cnnvd:404)
+      echo "::warning::cnnvd 备份不可用 (HTTP $status)，跳过" >&2
+      continue ;;
+    *:2??) ;;
+    *) echo "$index: HTTP $status" >&2; exit 1 ;;
+  esac
 
   url=$(jq -r '.data[0].url' <<<"$meta")
   sha=$(jq -r '.data[0].sha256' <<<"$meta")

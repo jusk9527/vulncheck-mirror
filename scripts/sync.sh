@@ -17,7 +17,7 @@ for index in ${INDEXES//,/ }; do
   status=${response##*$'\n'}
   meta=${response%$'\n'*}
   case "$index:$status" in
-    cnnvd:403|cnnvd:404)
+    cnnvd:402|cnnvd:403|cnnvd:404)
       echo "::warning::cnnvd 备份不可用 (HTTP $status)，跳过" >&2
       continue ;;
     *:2??) ;;

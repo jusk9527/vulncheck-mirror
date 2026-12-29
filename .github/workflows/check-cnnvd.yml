@@ -1,0 +1,25 @@
+name: Verify CNNVD download
+on:
+  push:
+    branches: [test/cnnvd-download-fef1129]
+    paths: [.github/workflows/check-cnnvd.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download and verify CNNVD
+        env:
+          INDEXES: cnnvd
+          VULNCHECK_TOKEN: ${{ secrets.VULNCHECK_TOKEN }}
+        run: |
+          test -n "$VULNCHECK_TOKEN" || { echo "::error::Missing VULNCHECK_TOKEN"; exit 1; }
+          bash scripts/sync.sh
+          test -s dist/cnnvd.zip || { echo "::error::CNNVD backup unavailable"; exit 1; }
+          unzip -tq dist/cnnvd.zip
+          jq '.[] | {index,size,date_added,sha256}' dist/manifest.json

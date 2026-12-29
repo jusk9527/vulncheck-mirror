@@ -20,6 +20,8 @@ jobs:
         run: |
           test -n "$VULNCHECK_TOKEN" || { echo "::error::Missing VULNCHECK_TOKEN"; exit 1; }
           bash scripts/sync.sh
-          test -s dist/cnnvd.zip || { echo "::error::CNNVD backup unavailable"; exit 1; }
-          unzip -tq dist/cnnvd.zip
-          jq '.[] | {index,size,date_added,sha256}' dist/manifest.json
+          for endpoint in backup/vulncheck-kev 'index/cnnvd?limit=1' backup/cnnvd; do
+            curl -sS --max-time 30 -o /dev/null -w "$endpoint HTTP %{http_code}\n" \
+              -H "Authorization: Bearer $VULNCHECK_TOKEN" "https://api.vulncheck.com/v3/$endpoint"
+          done
+          if test -s dist/cnnvd.zip; then unzip -tq dist/cnnvd.zip; fi

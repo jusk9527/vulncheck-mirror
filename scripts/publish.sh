@@ -4,13 +4,16 @@ set -euo pipefail
 
 TAG="latest"
 TITLE="VulnCheck backup $(date -u +%Y-%m-%d)"
+if ! jq -e 'length > 0' dist/manifest.json >/dev/null; then
+  echo "没有可发布的备份，保留原 release" >&2
+  exit 1
+fi
+links=$(jq -r --arg repo "$GITHUB_REPOSITORY" \
+  '.[] | "- \(.index): https://github.com/\($repo)/releases/latest/download/\(.filename)"' dist/manifest.json)
 NOTES="自动同步于 $(date -u '+%Y-%m-%d %H:%M UTC')。
 
 固定下载地址（永远指向最新版）:
-- vulncheck-kev: $(printf 'https://github.com/%s/releases/latest/download/vulncheck-kev.zip' "$GITHUB_REPOSITORY")
-- nist-nvd2: $(printf 'https://github.com/%s/releases/latest/download/nist-nvd2.zip' "$GITHUB_REPOSITORY")
-- mitre-cvelist-v5: $(printf 'https://github.com/%s/releases/latest/download/mitre-cvelist-v5.zip' "$GITHUB_REPOSITORY")
-- initial-access-community: $(printf 'https://github.com/%s/releases/latest/download/initial-access-community.zip' "$GITHUB_REPOSITORY")
+$links
 
 完整性校验见 manifest.json（含每个文件的 sha256）。"
 
@@ -23,6 +26,10 @@ gh release view "$TAG" >/dev/null 2>&1 && {
 # 清理可能的临时文件，避免误上传
 rm -f dist/*.tmp dist/.*.tmp
 
-gh release create "$TAG" dist/* --title "$TITLE" --notes "$NOTES"
+assets=(dist/manifest.json)
+while IFS= read -r filename; do
+  assets+=("dist/$filename")
+done < <(jq -r '.[].filename' dist/manifest.json)
+gh release create "$TAG" "${assets[@]}" --title "$TITLE" --notes "$NOTES"
 echo "--- 发布完成 ---"
 gh release view "$TAG" --json assets --jq '.assets[] | "\(.name)  \(.size) bytes"'
